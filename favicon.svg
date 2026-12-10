@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Fallback favicon (archive.html animates its own copy with code).
+       Firefox plays this animation; other browsers show the first frame. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#34D27B">
+        <animate attributeName="stop-color" dur="9s" repeatCount="indefinite"
+          values="#34D27B;#FFE3EA;#E3120B;#34D27B" calcMode="spline"
+          keySplines="0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1" />
+      </stop>
+      <stop offset="0.5" stop-color="#FFE3EA">
+        <animate attributeName="stop-color" dur="9s" repeatCount="indefinite"
+          values="#FFE3EA;#E3120B;#34D27B;#FFE3EA" calcMode="spline"
+          keySplines="0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1" />
+      </stop>
+      <stop offset="1" stop-color="#E3120B">
+        <animate attributeName="stop-color" dur="9s" repeatCount="indefinite"
+          values="#E3120B;#34D27B;#FFE3EA;#E3120B" calcMode="spline"
+          keySplines="0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1" />
+      </stop>
+      <animateTransform attributeName="gradientTransform" type="rotate" dur="14s"
+        values="0 32 32;360 32 32" repeatCount="indefinite" />
+    </linearGradient>
+    <filter id="s" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.4" flood-color="#000" flood-opacity="0.28" />
+    </filter>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#g)" />
+  <!-- "logo web", white, centred -->
+  <g transform="translate(13.9 13.5) scale(0.3925)" filter="url(#s)">
+    <path fill="#FFFFFF" d="M54.92,0c.66.29,1.92,1.29,1.92,2.04v34.32l.36.36h33.84c.07,0,.92.71,1.05.87,2.72,3.66-4.33,5.19-6.61,6.28-21.43,10.26-37.63,28.07-44.91,50.85l-1.49,1.27h-1.44c-.66-.29-1.92-1.29-1.92-2.04v-34.68H1.52c-1.14,0-1.82-2.45-1.38-3.54.6-1.47,4.9-2.64,6.46-3.38,18.41-8.71,33.08-22.81,41.64-41.4.75-1.63,3.59-9.72,4.15-10.25.31-.29.83-.34,1.09-.71h1.44Z" />
+  </g>
+</svg>

@@ -1,0 +1,1324 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cold">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Archive — Fer´s 2026</title>
+    <meta name="description"
+        content="A visual archive of personal explorations in illustration, 3D, motion and experimental design.">
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" id="favicon">
+    <script src="../assets/js/theme.js"></script>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        /* ─── Archive Page ─────────────────────────────────────── */
+        body {
+            background: var(--paper);
+            overflow: hidden;
+            cursor: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* ─── Custom Cursor ────────────────────────────────────── */
+        .custom-cursor {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 26px;
+            height: 26px;
+            pointer-events: none;
+            z-index: 99999;
+            will-change: transform;
+        }
+
+        .custom-cursor svg {
+            display: block;
+            overflow: visible;
+        }
+
+        /* A ring with a very thick stroke */
+        .custom-cursor .cursor-circle {
+            fill: transparent;
+            stroke: var(--ink);
+            stroke-width: 4.5;
+            transition: fill 0.35s ease, stroke 0.35s ease, r 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .custom-cursor.hovering .cursor-circle {
+            r: 11;
+        }
+
+        /* Click: only the centre fills with one of the hover colours
+           (green, very light pink or red), picked at random; the ring stays */
+        .custom-cursor.active .cursor-circle {
+            fill: var(--cursor-fill, #E3120B);
+            stroke: var(--ink);
+            stroke-width: 4.5; /* styles.css drops the stroke on click; keep it */
+            transition: fill 0.12s ease, stroke 0.12s ease, r 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        /* ─── Viewport Wrapper ─────────────────────────────────── */
+        .archive-viewport {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* ─── Canvas (pans with cursor) ────────────────────────── */
+        /* Columns are sized, not counted: the browser fits as many
+           ~300px columns as the canvas allows, so every screen width
+           gets a sensible grid. The canvas is wider than the screen so
+           there is always something to pan to. */
+        .archive-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            column-width: 300px;
+            column-gap: 18px;
+            width: max(1800px, 135vw);
+            padding: 60px 60px 60px;
+            will-change: transform;
+            transition: none;
+        }
+
+        /* Laptops and small desktops */
+        @media (max-width: 1280px) {
+            .archive-canvas {
+                width: max(1400px, 140vw);
+                column-width: 270px;
+                column-gap: 16px;
+                padding: 48px 44px 48px;
+            }
+        }
+
+        /* Very large screens: bigger columns, not just more of them */
+        @media (min-width: 2400px) {
+            .archive-canvas {
+                width: 145vw;
+                column-width: 380px;
+                column-gap: 22px;
+            }
+        }
+
+        /* ─── Card ─────────────────────────────────────────────── */
+        .archive-card {
+            cursor: pointer;
+            break-inside: avoid;
+            margin-bottom: 18px;
+            border-radius: 10px;
+            overflow: hidden;
+            background: var(--paper);
+            opacity: 0;
+            transform: translateY(30px) scale(0.96);
+            animation: cardReveal 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            transition: box-shadow 0.4s ease, transform 0.4s ease;
+        }
+
+        .archive-card:hover {
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+            transform: translateY(-3px) scale(1);
+        }
+
+        @keyframes cardReveal {
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        .archive-card img,
+        .archive-card video {
+            width: 100%;
+            height: auto;
+            display: block;
+            transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .archive-card:hover img,
+        .archive-card:hover video {
+            transform: scale(1.04);
+        }
+
+        /* Video play icon */
+        .archive-card .play-badge {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            width: 28px;
+            height: 28px;
+            background: rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+        }
+
+        .play-badge svg {
+            width: 12px;
+            height: 12px;
+            fill: #fff;
+        }
+
+        /* ─── Lightbox Overlay ─────────────────────────────────── */
+        .archive-lightbox {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 9000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .archive-lightbox.active {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .archive-lightbox-backdrop {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(20, 20, 18, 0.82);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+        }
+
+        .archive-lightbox-content {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transform: translateY(30px) scale(0.95);
+            transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .archive-lightbox.active .archive-lightbox-content {
+            transform: translateY(0) scale(1);
+        }
+
+        /* Media only, no text: 65% of the screen width. Tall pieces shrink
+           just enough to fit the screen height (set from JS: --lb-w) */
+        .archive-lightbox-media {
+            width: var(--lb-w, 65vw);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 20px 80px rgba(0, 0, 0, 0.5);
+        }
+
+        .archive-lightbox-media img,
+        .archive-lightbox-media video {
+            display: block;
+            width: 100%;
+            height: auto;
+            max-height: 82vh;
+            object-fit: contain;
+        }
+
+        /* Close button */
+        .archive-lightbox-close {
+            position: absolute;
+            top: -50px;
+            right: 0;
+            width: 36px;
+            height: 36px;
+            background: rgba(252, 252, 247, 0.08);
+            border: 1px solid rgba(252, 252, 247, 0.12);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background 0.3s ease, transform 0.3s ease;
+        }
+
+        /* Previous / next arrows */
+        .archive-lightbox-nav {
+            position: absolute;
+            top: 50%;
+            z-index: 3;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: var(--surface);
+            color: var(--ink);
+            transform: translateY(-50%);
+            transition: background 0.3s ease, color 0.3s ease;
+        }
+
+        .archive-lightbox-nav svg {
+            width: 20px;
+            height: 20px;
+        }
+
+        .archive-lightbox-nav:hover {
+            background: #FF6A1F;
+            color: #FFFFFF;
+        }
+
+        .archive-lightbox-prev {
+            left: 24px;
+        }
+
+        .archive-lightbox-next {
+            right: 24px;
+        }
+
+        .archive-lightbox-close:hover {
+            background: rgba(252, 252, 247, 0.15);
+            transform: rotate(90deg);
+        }
+
+        .archive-lightbox-close svg {
+            width: 14px;
+            height: 14px;
+            stroke: #FCFCF7;
+            stroke-width: 2;
+            stroke-linecap: round;
+        }
+
+        /* ─── Lightbox Responsive ───────────────────────────────── */
+        @media (max-width: 768px) {
+            .archive-lightbox-close {
+                top: -44px;
+            }
+
+            .archive-lightbox-media img,
+            .archive-lightbox-media video {
+                max-height: 70vh;
+            }
+
+            /* Arrows move under the piece so they never cover it */
+            .archive-lightbox-nav {
+                top: auto;
+                bottom: calc(24px + env(safe-area-inset-bottom));
+                width: 44px;
+                height: 44px;
+                transform: none;
+            }
+
+            .archive-lightbox-prev {
+                left: calc(50% - 52px);
+            }
+
+            .archive-lightbox-next {
+                right: calc(50% - 52px);
+            }
+        }
+
+        /* ─── Card size variants (no longer needed — masonry auto-sizes) ─── */
+
+        /* ─── Vignette border effect ───────────────────────────── */
+        .archive-vignette {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+            box-shadow: inset 0 0 120px 40px rgba(var(--paper-rgb), 0.9);
+        }
+
+        /* ─── Nav: surprise left · add right ───────────────────── */
+        /* Hugs its two pills: the gap between them equals the inner margin
+           (40px tall − 2px border − 30px pill = 4px top and bottom) */
+        .navbar.archive-nav {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            width: max-content;
+            height: 40px;
+            padding: 0 4px;
+            /* Bottom-right corner, clear of the phone's home bar / notch */
+            top: auto;
+            left: auto;
+            right: calc(24px + env(safe-area-inset-right));
+            bottom: calc(24px + env(safe-area-inset-bottom));
+            transform: none;
+        }
+
+        @media (max-width: 768px) {
+            .navbar.archive-nav {
+                right: calc(16px + env(safe-area-inset-right));
+                bottom: calc(16px + env(safe-area-inset-bottom));
+            }
+        }
+
+        /* ─── Sunken pills (Surprise me · +) ───────────────────── */
+        /* Spring curve: a soft overshoot so press and release feel organic */
+        .nav-pill {
+            --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 30px;
+            padding: 0 14px;
+            border: 0;
+            border-radius: 100px;
+            background: rgba(0, 0, 0, 0.28);
+            box-shadow:
+                inset 0 2px 5px rgba(0, 0, 0, 0.55),
+                inset 0 -1px 1px rgba(255, 255, 255, 0.06),
+                0 1px 0 rgba(255, 255, 255, 0.05);
+            cursor: inherit;
+            -webkit-tap-highlight-color: transparent;
+            transition:
+                transform 0.6s var(--spring),
+                box-shadow 0.45s var(--ease-soft),
+                background 0.45s var(--ease-soft);
+        }
+
+        @supports (transition-timing-function: linear(0, 1)) {
+            .nav-pill {
+                --spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1);
+            }
+        }
+
+        .nav-pill:hover {
+            transform: scale(1.04);
+            background: rgba(0, 0, 0, 0.22);
+            box-shadow:
+                inset 0 1px 3px rgba(0, 0, 0, 0.45),
+                inset 0 -1px 1px rgba(255, 255, 255, 0.08),
+                0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+
+        /* Press: the pill sinks deeper and squashes a little, then springs back */
+        .nav-pill:active {
+            transform: scale(0.93, 0.9);
+            background: rgba(0, 0, 0, 0.36);
+            box-shadow:
+                inset 0 3px 9px rgba(0, 0, 0, 0.75),
+                inset 0 -1px 1px rgba(255, 255, 255, 0.03),
+                0 1px 0 rgba(255, 255, 255, 0.04);
+            transition:
+                transform 0.18s var(--ease-out),
+                box-shadow 0.18s ease,
+                background 0.18s ease;
+        }
+
+        .nav-pill:focus-visible {
+            outline: 1.5px solid #FF9DB5;
+            outline-offset: 2px;
+        }
+
+        .nav-pill > span {
+            transition: transform 0.6s var(--spring);
+        }
+
+        .nav-pill:active > span {
+            transform: translateY(1px);
+            transition-duration: 0.18s;
+        }
+
+        .nav-surprise-btn {
+            justify-self: start;
+        }
+
+        /* "+": a perfect circle, flush with the nav's inner padding */
+        .archive-nav .nav-add-btn {
+            justify-self: end;
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            border-radius: 50%;
+        }
+
+        /* Label: the same pink → red gradient as the "+" shows on hover */
+        .nav-surprise-label {
+            display: block;
+            color: var(--ink);
+            font: 400 12px Helvetica, 'Helvetica Neue', Arial, sans-serif;
+            letter-spacing: -0.01em;
+            white-space: nowrap;
+        }
+
+        @supports (-webkit-background-clip: text) or (background-clip: text) {
+            .nav-surprise-label {
+                background: linear-gradient(120deg, #FFE3EA, #FF9DB5, #E3120B, #FF9DB5, #FFE3EA) 0% 50% / 300% 300%;
+                -webkit-background-clip: text;
+                background-clip: text;
+                -webkit-text-fill-color: var(--ink);
+                animation: plusFlow 6s ease-in-out infinite;
+            }
+
+            .nav-surprise-btn:hover .nav-surprise-label {
+                -webkit-text-fill-color: transparent;
+            }
+        }
+
+        /* The "+" is a mask: a pale-pink → red gradient flows through it */
+        .nav-add-plus {
+            display: block;
+            width: 14px;
+            height: 14px;
+            background: linear-gradient(120deg, #FFE3EA, #FF9DB5, #E3120B, #FF9DB5, #FFE3EA);
+            background-size: 300% 300%;
+            -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3.5v17M3.5 12h17' stroke='black' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3.5v17M3.5 12h17' stroke='black' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+            animation: plusFlow 6s ease-in-out infinite;
+        }
+
+        @keyframes plusFlow {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .nav-add-btn:hover .nav-add-plus {
+            filter: brightness(1.12);
+        }
+
+        /* Open: the "+" springs round into a close "×" */
+        .nav-add-btn[aria-expanded="true"] .nav-add-plus {
+            transform: rotate(45deg);
+        }
+
+        .nav-add-btn[aria-expanded="true"]:active .nav-add-plus {
+            transform: translateY(1px) rotate(45deg);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .nav-pill,
+            .nav-pill > span {
+                transition-duration: 0.01s !important;
+            }
+        }
+
+        /* ─── Add-link panel (rises above the nav) ─────────────── */
+        .add-panel {
+            position: fixed;
+            right: calc(24px + env(safe-area-inset-right));
+            bottom: calc(24px + 40px + 8px + env(safe-area-inset-bottom));
+            width: min(380px, calc(100vw - 48px));
+            z-index: 1001;
+            visibility: hidden;
+            pointer-events: none;
+            transition: visibility 0s linear 0.5s;
+        }
+
+        .add-panel.active {
+            visibility: visible;
+            pointer-events: all;
+            transition-delay: 0s;
+        }
+
+        .add-panel-form {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            padding: 14px;
+            background: var(--paper);
+            border: 1px solid rgba(var(--ink-rgb), 0.12);
+            border-radius: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+            opacity: 0;
+            transform: translateY(8px);
+            transform-origin: bottom right;
+            transition: opacity 0.35s ease, transform 0.5s var(--ease-out);
+        }
+
+        .add-panel.active .add-panel-form {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .add-panel-label {
+            font-family: 'Space Mono', 'SF Mono', 'Fira Code', monospace;
+            font-size: 10px;
+            color: rgba(var(--ink-rgb), 0.5);
+        }
+
+        .add-panel-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .add-panel-input {
+            flex: 1;
+            min-width: 0;
+            height: 36px;
+            padding: 0 14px;
+            border: 1px solid rgba(var(--ink-rgb), 0.15);
+            border-radius: 100px;
+            background: rgba(var(--ink-rgb), 0.04);
+            color: var(--ink);
+            font: 13px var(--font);
+            outline: none;
+            transition: border-color 0.3s ease;
+        }
+
+        .add-panel-input::placeholder {
+            color: rgba(var(--ink-rgb), 0.35);
+        }
+
+        .add-panel-input:focus {
+            border-color: #FF9DB5;
+        }
+
+        .add-panel-submit {
+            height: 36px;
+            padding: 0 16px;
+            border: 0;
+            border-radius: 100px;
+            background: linear-gradient(120deg, #FFB8C9, #E3120B);
+            color: #FFFFFF;
+            font: 500 13px var(--font);
+            cursor: inherit;
+            transition: filter 0.3s ease;
+        }
+
+        .add-panel-submit:hover {
+            filter: brightness(1.1);
+        }
+
+        .add-panel-msg {
+            font-size: 11px;
+            line-height: 1.5;
+            color: rgba(var(--ink-rgb), 0.5);
+        }
+
+        .add-panel-msg.is-error {
+            color: #FF6B6B;
+        }
+
+        /* ─── Cards and lightbox for pasted links ──────────────── */
+        .card-source {
+            position: absolute;
+            left: 10px;
+            bottom: 10px;
+            padding: 4px 8px;
+            border-radius: 100px;
+            background: rgba(0, 0, 0, 0.55);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            color: #FFFFFF;
+            font-family: 'Space Mono', 'SF Mono', 'Fira Code', monospace;
+            font-size: 10px;
+            pointer-events: none;
+        }
+
+        .archive-card.just-added {
+            box-shadow: 0 0 0 2px #FF9DB5, 0 12px 40px rgba(227, 18, 11, 0.25);
+        }
+
+        /* Icon tools for pasted links, beside the close button */
+        .lightbox-tools {
+            position: absolute;
+            top: -50px;
+            right: 46px;
+            display: flex;
+            gap: 10px;
+        }
+
+        .lightbox-tool {
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            border-radius: 50%;
+            background: rgba(252, 252, 247, 0.08);
+            border: 1px solid rgba(252, 252, 247, 0.12);
+            color: #FCFCF7;
+            cursor: pointer;
+            transition: background 0.3s ease, color 0.3s ease;
+        }
+
+        .lightbox-tool:hover {
+            background: rgba(252, 252, 247, 0.15);
+            color: #FF9DB5;
+        }
+
+        .lightbox-tool svg {
+            width: 15px;
+            height: 15px;
+        }
+
+        /* ─── Scroll mode ──────────────────────────────────────── */
+        /* Phones, narrow windows and touch screens (no mouse to pan with):
+           the grid becomes a normal page you scroll. JS sets the class. */
+        html.scroll-mode,
+        html.scroll-mode body {
+            cursor: auto;
+        }
+
+        html.scroll-mode body {
+            overflow: auto;
+        }
+
+        html.scroll-mode .archive-viewport {
+            position: relative;
+            width: 100%;
+            height: auto;
+            overflow: visible;
+        }
+
+        html.scroll-mode .archive-canvas {
+            position: relative;
+            width: 100%;
+            column-width: auto;
+            column-count: 4;
+            column-gap: 14px;
+            /* Bottom room so the nav never sits over the last cards */
+            padding: calc(20px + env(safe-area-inset-top)) 20px calc(100px + env(safe-area-inset-bottom));
+            transform: none !important;
+        }
+
+        html.scroll-mode .archive-card {
+            margin-bottom: 14px;
+        }
+
+        html.scroll-mode .archive-card:hover {
+            transform: none;
+        }
+
+        html.scroll-mode .archive-vignette,
+        html.scroll-mode .custom-cursor {
+            display: none;
+        }
+
+        @media (max-width: 1024px) {
+            html.scroll-mode .archive-canvas {
+                column-count: 3;
+            }
+        }
+
+        @media (max-width: 680px) {
+            html.scroll-mode .archive-canvas {
+                column-count: 2;
+                column-gap: 10px;
+                padding-left: 12px;
+                padding-right: 12px;
+            }
+
+            html.scroll-mode .archive-card {
+                margin-bottom: 10px;
+                border-radius: 8px;
+            }
+
+            .add-panel {
+                right: calc(16px + env(safe-area-inset-right));
+                bottom: calc(16px + 40px + 8px + env(safe-area-inset-bottom));
+                width: calc(100vw - 32px);
+            }
+
+            /* 16px stops iOS zooming in when the field is tapped */
+            .add-panel-input {
+                font-size: 16px;
+            }
+        }
+
+        @media (max-width: 340px) {
+            html.scroll-mode .archive-canvas {
+                column-count: 1;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- ═══════════════════════ CUSTOM CURSOR ═══════════════════════ -->
+    <div class="custom-cursor" id="customCursor">
+        <svg width="26" height="26" viewBox="0 0 26 26">
+            <circle class="cursor-circle" cx="13" cy="13" r="9" />
+        </svg>
+    </div>
+
+    <!-- ═══════════════════════ NAVBAR ═══════════════════════ -->
+    <nav class="navbar archive-nav" id="navbar">
+        <!-- Left: open a random piece of the moodboard -->
+        <button type="button" class="nav-pill nav-surprise-btn" id="surpriseBtn"><span class="nav-surprise-label">Surprise me</span></button>
+
+        <!-- Right: add a link to the moodboard -->
+        <button type="button" class="nav-pill nav-add-btn" id="addToggle" aria-label="Add a link" aria-expanded="false"
+            aria-controls="addPanel">
+            <span class="nav-add-plus" aria-hidden="true"></span>
+        </button>
+    </nav>
+
+    <!-- ═══════════════════════ ADD-LINK PANEL ═══════════════════════ -->
+    <div class="add-panel" id="addPanel">
+        <form class="add-panel-form" id="addForm" novalidate>
+            <label class="add-panel-label" for="addUrl">Add to the moodboard</label>
+            <div class="add-panel-row">
+                <input class="add-panel-input" id="addUrl" type="url" autocomplete="off" spellcheck="false"
+                    placeholder="Paste a direct link to a video or image">
+                <button type="submit" class="add-panel-submit">Add</button>
+            </div>
+            <p class="add-panel-msg" id="addMsg">Right-click a video or image and copy its address. Videos play on their own.</p>
+        </form>
+    </div>
+
+    <!-- ═══════════════════════ ARCHIVE VIEWPORT ═══════════════════════ -->
+    <div class="archive-viewport" id="archiveViewport">
+        <div class="archive-canvas" id="archiveCanvas">
+            <!-- Cards rendered by JS -->
+        </div>
+    </div>
+
+    <!-- Vignette edge fade -->
+    <div class="archive-vignette"></div>
+
+    <!-- ═══════════════════════ LIGHTBOX OVERLAY ═══════════════════════ -->
+    <div class="archive-lightbox" id="archiveLightbox">
+        <div class="archive-lightbox-backdrop" id="lightboxBackdrop"></div>
+        <button class="archive-lightbox-nav archive-lightbox-prev" id="lightboxPrev" aria-label="Previous">
+            <svg viewBox="0 0 48 48" fill="none">
+                <path d="M40 24H8M8 24L20 12M8 24L20 36" stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                    stroke-linejoin="round" />
+            </svg>
+        </button>
+        <button class="archive-lightbox-nav archive-lightbox-next" id="lightboxNext" aria-label="Next">
+            <svg viewBox="0 0 48 48" fill="none">
+                <path d="M8 24H40M40 24L28 12M40 24L28 36" stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                    stroke-linejoin="round" />
+            </svg>
+        </button>
+        <div class="archive-lightbox-content">
+            <div class="archive-lightbox-media" id="lightboxMedia"></div>
+            <div class="lightbox-tools" id="lightboxTools"></div>
+            <button class="archive-lightbox-close" id="lightboxClose" aria-label="Close">
+                <svg viewBox="0 0 14 14" fill="none">
+                    <line x1="1" y1="1" x2="13" y2="13" />
+                    <line x1="13" y1="1" x2="1" y2="13" />
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ─── Archive Items Data ───────────────────────────────
+        // Each video and image keeps its own format: w × h are its pixel size,
+        // so the card reserves the right shape before the file has loaded
+        const archiveItems = [
+            { file: 'sasha_birukoff_-_after_6_months_heads_down_on_i_m_back_to_taking_on_design_work_bran_iDqFmM.mp4', type: 'video', w: 3840, h: 2160, title: 'Sasha Birukoff', year: '2026', category: 'Branding', desc: 'Back to taking on design work.' },
+            { file: 'Sofiane_-_one_of_my_favorite_personal_project_4MUNa2.mp4', type: 'video', w: 1080, h: 1350, title: 'Sofiane', year: '2026', category: 'Motion', desc: 'One of my favourite personal projects.' },
+            { file: 'x-downloader.com_AOYwoX.mp4', type: 'video', w: 1920, h: 1386, title: 'Untitled V', year: '2026', category: 'Motion', desc: 'Saved reference.' },
+            { file: 'Jib_-_Even_better_in_motion_MeYHu4.mp4', type: 'video', w: 2160, h: 2160, title: 'Jib', year: '2026', category: 'Motion', desc: 'Even better in motion.' },
+            { file: 'Ayush_Soni_-_visualizing_integrations_uu2QWd.mp4', type: 'video', w: 2100, h: 2040, title: 'Ayush Soni', year: '2026', category: 'UI Motion', desc: 'Visualizing integrations.' },
+            { file: 'damien_-_Interactions_for_Lovable_Link_below___Kuqjdz.mp4', type: 'video', w: 1532, h: 1080, title: 'Damien', year: '2026', category: 'UI Motion', desc: 'Interactions for Lovable.' },
+            { file: 'x-downloader.com_yW5RD1.mp4', type: 'video', w: 2160, h: 2694, title: 'Untitled I', year: '2026', category: 'Motion', desc: 'Saved reference.' },
+            { file: 'HZFOtqTXMAAx07y.jpeg', type: 'image', w: 1080, h: 1350, title: 'Reference I', year: '2026', category: 'Image', desc: 'Saved reference.' },
+            { file: 'Basit_A._Khan_-_Mesmerizing_Love_to_experiment_with_a_liquid_glass_shader_wcDCaw.mp4', type: 'video', w: 2952, h: 2160, title: 'Basit A. Khan', year: '2026', category: 'Shader', desc: 'Experimenting with a liquid glass shader.' },
+            { file: 'Acream_-_Colorama_Cards_NNu4DW.mp4', type: 'video', w: 1218, h: 1610, title: 'Acream', year: '2026', category: 'UI Motion', desc: 'Colorama cards.' },
+            { file: 'Jerry-Lee_Bosmans_-_T2brDT.mp4', type: 'video', w: 720, h: 900, title: 'Jerry-Lee Bosmans', year: '2026', category: 'Motion', desc: 'Saved reference.' },
+            { file: 'Andy_Duboc_-_ksTR4s.mp4', type: 'video', w: 1080, h: 1350, title: 'Andy Duboc', year: '2026', category: 'Motion', desc: 'Saved reference.' },
+            { file: 'EGT_-_I_m_back_with_some_Aura_Hyperliquid_Aura_Feu1IA.mp4', type: 'video', w: 1920, h: 1080, title: 'EGT', year: '2026', category: 'Motion', desc: 'Back with some Aura.' },
+            { file: 'HZLFpU0XIAAzivP.jpeg', type: 'image', w: 1533, h: 2048, title: 'Reference IV', year: '2026', category: 'Image', desc: 'Saved reference.' },
+            { file: 'Fran_Pradas_Ingeniero_de_IA_-____VES_UNA_ANIMACIO_N_QUE_TE_ENCANTA_Y_NO_SABES_CO_MO_SE_HACE._Ma_ndale_4XCWFP.mp4', type: 'video', w: 1080, h: 1098, title: 'Fran Pradas', year: '2026', category: 'Motion', desc: 'An animation you love and don\'t know how it\'s made.' },
+            { file: 'Sean_Galt_-_Paper_widgets_for_all_use-cases_YveJ5s.mp4', type: 'video', w: 1440, h: 900, title: 'Sean Galt', year: '2026', category: 'UI Motion', desc: 'Paper widgets for all use-cases.' },
+            { file: 'Praveen_Kumar_-_Brand_identity_explore_for_a_computing_intelligence_company_in_fintech_30sQiV.mp4', type: 'video', w: 1080, h: 1920, title: 'Praveen Kumar', year: '2026', category: 'Branding', desc: 'Brand identity explore for a computing intelligence company in fintech.' },
+            { file: 'Julian_Fella_-_Daily_component_just_dropped_on_annnimate._A_list_where_you_can_togg_AUFrGi.mp4', type: 'video', w: 1720, h: 1080, title: 'Julian Fella', year: '2026', category: 'UI Motion', desc: 'Daily component: a list where you can toggle.' },
+            { file: 'HZFOtqXXoAAe_aX.jpeg', type: 'image', w: 1080, h: 1350, title: 'Reference II', year: '2026', category: 'Image', desc: 'Saved reference.' },
+            { file: '1796576243619-2b3ca70e-3da1-4efb-adf1-b9c723edc7b8.mp4', type: 'video', w: 960, h: 720, title: 'Untitled II', year: '2026', category: 'Motion', desc: 'Saved reference.' },
+            { file: 'Rebrand_-_Rerun_Visual_Identity_by_Studio_Gruhl____juwWe0.mp4', type: 'video', w: 720, h: 720, title: 'Rerun', year: '2026', category: 'Branding', desc: 'Rerun visual identity by Studio Gruhl.' },
+            { file: 'x-downloader.com_U9GgKP.mp4', type: 'video', w: 716, h: 714, title: 'Untitled VI', year: '2026', category: 'Motion', desc: 'Saved reference.' },
+            { file: 'elio.mp4', type: 'video', w: 1920, h: 1080, title: 'Elio', year: '2026', category: 'Motion', desc: 'Saved reference.' },
+            { file: 'ozkan_-_you_should_be_able_to_show_how_much_you_love_it_uV3MGN.mp4', type: 'video', w: 2168, h: 1690, title: 'Ozkan', year: '2026', category: 'UI Motion', desc: 'You should be able to show how much you love it.' },
+            { file: 'x-downloader.com_kNpYri.mp4', type: 'video', w: 720, h: 1280, title: 'Untitled VII', year: '2026', category: 'Motion', desc: 'Saved reference.' },
+            { file: 'x-downloader.com_awrz2a.mp4', type: 'video', w: 996, h: 718, title: 'Untitled III', year: '2026', category: 'Motion', desc: 'Saved reference.' },
+            { file: 'x-downloader.com_OCOvyl.mp4', type: 'video', w: 720, h: 960, title: 'Untitled IV', year: '2026', category: 'Motion', desc: 'Saved reference.' },
+            { file: 'Sam_-_Breathe_in._Breathe_out_lI7eh9.mp4', type: 'video', w: 1920, h: 1080, title: 'Sam', year: '2026', category: 'Motion', desc: 'Breathe in. Breathe out.' },
+            { file: 'HZFOtqcXYAAd7tj.jpeg', type: 'image', w: 1080, h: 1350, title: 'Reference III', year: '2026', category: 'Image', desc: 'Saved reference.' },
+        ];
+
+        const basePath = 'video-img/';
+        // Paths are encoded so file names with spaces or symbols still load
+        const srcOf = (item) => item.src || basePath + encodeURIComponent(item.file);
+        const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+        // ─── Links added from the "+" panel (kept in this browser) ─────
+        const LINKS_KEY = 'moodboard-links';
+        const loadLinks = () => { try { return JSON.parse(localStorage.getItem(LINKS_KEY)) || []; } catch { return []; } };
+        const saveLinks = () => {
+            const links = archiveItems.filter((it) => it.added);
+            localStorage.setItem(LINKS_KEY, JSON.stringify(links, (k, v) => (k.startsWith('_') ? undefined : v)));
+        };
+        archiveItems.unshift(...loadLinks().filter((it) => it.type !== 'embed'));
+        const canvas = document.getElementById('archiveCanvas');
+
+        // ─── Build Cards ──────────────────────────────────────
+        // ─── Lightbox elements ─────────────────────────────────
+        const lightbox = document.getElementById('archiveLightbox');
+        const lightboxMedia = document.getElementById('lightboxMedia');
+        const lightboxTools = document.getElementById('lightboxTools');
+        const lightboxClose = document.getElementById('lightboxClose');
+        const lightboxBackdrop = document.getElementById('lightboxBackdrop');
+        let panningPaused = false;
+        let currentIndex = -1;
+
+        function openLightbox(item) {
+            currentIndex = archiveItems.indexOf(item);
+            const src = esc(srcOf(item));
+            // Media
+            if (item.type === 'video') {
+                lightboxMedia.innerHTML = `<video src="${src}" autoplay loop muted playsinline></video>`;
+            } else {
+                lightboxMedia.innerHTML = `<img src="${src}" alt="${esc(item.title)}">`;
+            }
+            sizeLightbox(item);
+
+            // Pasted links get two icons: open the original, remove from the board
+            lightboxTools.innerHTML = item.added ? `
+                <a class="lightbox-tool" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open original">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+                </a>
+                <button type="button" class="lightbox-tool" id="lightboxRemove" aria-label="Remove from the moodboard">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/></svg>
+                </button>` : '';
+            const removeBtn = document.getElementById('lightboxRemove');
+            if (removeBtn) removeBtn.addEventListener('click', () => removeItem(item));
+
+            lightbox.classList.add('active');
+            panningPaused = true;
+        }
+
+        // 65% of the screen width; a tall piece narrows only as much as it
+        // needs to fit 82% of the screen height, so its format is kept
+        function sizeLightbox(item) {
+            const vw = window.innerWidth, vh = window.innerHeight;
+            const small = vw <= 768;
+            let w = vw * (small ? 0.92 : 0.65);
+            if (item && item.w && item.h) {
+                w = Math.min(w, vh * (small ? 0.7 : 0.82) * (item.w / item.h));
+            }
+            lightboxMedia.style.setProperty('--lb-w', `${Math.round(w)}px`);
+        }
+        window.addEventListener('resize', () => {
+            if (lightbox.classList.contains('active') && currentIndex >= 0) sizeLightbox(archiveItems[currentIndex]);
+        });
+
+        function closeLightbox() {
+            lightbox.classList.remove('active');
+            panningPaused = false;
+            // Stop video playback after transition
+            setTimeout(() => { lightboxMedia.innerHTML = ''; }, 500);
+        }
+
+        lightboxClose.addEventListener('click', closeLightbox);
+        lightboxBackdrop.addEventListener('click', closeLightbox);
+
+        // ─── Lightbox navigation: previous / next through the whole archive ─
+        function stepLightbox(dir) {
+            if (currentIndex < 0) return;
+            const next = (currentIndex + dir + archiveItems.length) % archiveItems.length;
+            openLightbox(archiveItems[next]);
+        }
+        document.getElementById('lightboxPrev').addEventListener('click', (e) => { e.stopPropagation(); stepLightbox(-1); });
+        document.getElementById('lightboxNext').addEventListener('click', (e) => { e.stopPropagation(); stepLightbox(1); });
+        document.addEventListener('keydown', (e) => {
+            if (!lightbox.classList.contains('active')) return;
+            if (e.key === 'ArrowRight') stepLightbox(1);
+            if (e.key === 'ArrowLeft') stepLightbox(-1);
+        });
+
+        // ─── Pause videos that are off-screen ────────────────
+        const videoObserver = 'IntersectionObserver' in window
+            ? new IntersectionObserver((entries) => {
+                entries.forEach((entry) => {
+                    if (entry.isIntersecting) entry.target.play().catch(() => { });
+                    else entry.target.pause();
+                });
+            }, { threshold: 0.1 })
+            : null;
+
+        // ─── Build Cards ──────────────────────────────────────
+        function createCard(item, delay) {
+            const card = document.createElement('div');
+            card.className = 'archive-card';
+            card.style.animationDelay = `${delay}s`;
+            card.style.position = 'relative';
+
+            const src = esc(srcOf(item));
+            if (item.type === 'video') {
+                card.innerHTML = `<video src="${src}" autoplay loop muted playsinline preload="metadata"></video>`;
+            } else {
+                card.innerHTML = `<img src="${src}" alt="${esc(item.title)}" loading="lazy">`;
+            }
+            if (item.added) card.insertAdjacentHTML('beforeend', `<span class="card-source">${esc(item.source)}</span>`);
+
+            const media = card.querySelector('video, img');
+            if (item.w && item.h) media.style.aspectRatio = `${item.w} / ${item.h}`;
+
+            // Direct links: read the real size once loaded and keep it
+            if (item.added && !item.w) {
+                const onSize = () => {
+                    const w = media.videoWidth || media.naturalWidth;
+                    const h = media.videoHeight || media.naturalHeight;
+                    if (w && h) { item.w = w; item.h = h; media.style.aspectRatio = `${w} / ${h}`; saveLinks(); }
+                };
+                media.addEventListener(item.type === 'video' ? 'loadedmetadata' : 'load', onSize, { once: true });
+            }
+            if (item.type === 'video' && videoObserver) videoObserver.observe(media);
+
+            // Click to open lightbox
+            card.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openLightbox(item);
+            });
+
+            item._card = card;
+            return card;
+        }
+
+        archiveItems.forEach((item, i) => canvas.appendChild(createCard(item, 0.08 + i * 0.06)));
+
+        // ─── Cursor-Based Panning ─────────────────────────────
+        let targetX = 0, targetY = 0;
+        let panX = 0, panY = 0;
+        // Scroll mode on narrow screens or where there is no mouse to pan with
+        const touchQuery = window.matchMedia('(hover: none), (pointer: coarse)');
+        let scrollMode = false;
+
+        function applyMode() {
+            const next = window.innerWidth <= 768 || touchQuery.matches;
+            if (next === scrollMode) return;
+            scrollMode = next;
+            document.documentElement.classList.toggle('scroll-mode', scrollMode);
+            if (scrollMode) {
+                canvas.style.transform = '';
+            } else {
+                // Back to panning: start from the same comfortable spot
+                window.scrollTo(0, 0);
+                requestAnimationFrame(centerPan);
+            }
+        }
+
+        // Extra overflow margin ensures there's always room to pan
+        const PAN_MARGIN = 200;
+
+        function getMaxPan() {
+            const cw = canvas.scrollWidth;
+            const ch = canvas.scrollHeight;
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            return {
+                x: Math.max(PAN_MARGIN, cw - vw + PAN_MARGIN),
+                y: Math.max(PAN_MARGIN, ch - vh + PAN_MARGIN)
+            };
+        }
+
+        function updatePan() {
+            if (!scrollMode) {
+                panX += (targetX - panX) * 0.06;
+                panY += (targetY - panY) * 0.06;
+                canvas.style.transform = `translate(${panX}px, ${panY}px)`;
+            }
+            requestAnimationFrame(updatePan);
+        }
+
+        function centerPan() {
+            const max = getMaxPan();
+            panX = targetX = -max.x * 0.3;
+            panY = targetY = -max.y * 0.3;
+            canvas.style.transform = `translate(${panX}px, ${panY}px)`;
+        }
+
+        document.addEventListener('mousemove', (e) => {
+            if (scrollMode || panningPaused || Date.now() < panHoldUntil) return;
+            const ratioX = e.clientX / window.innerWidth;
+            const ratioY = e.clientY / window.innerHeight;
+            const max = getMaxPan();
+            targetX = -ratioX * max.x;
+            targetY = -ratioY * max.y;
+        });
+
+        // Keep the pan inside the canvas when the window changes size
+        window.addEventListener('resize', () => {
+            applyMode();
+            if (scrollMode) return;
+            const max = getMaxPan();
+            targetX = Math.max(-max.x, Math.min(0, targetX));
+            targetY = Math.max(-max.y, Math.min(0, targetY));
+        });
+        if (touchQuery.addEventListener) touchQuery.addEventListener('change', applyMode);
+
+        applyMode();
+        if (!scrollMode) requestAnimationFrame(centerPan);
+        updatePan();
+
+        // ─── Custom Cursor ────────────────────────────────────
+        const customCursor = document.getElementById('customCursor');
+        let cursorX = 0, cursorY = 0;
+        let cX = 0, cY = 0;
+
+        document.addEventListener('mousemove', (e) => {
+            cursorX = e.clientX;
+            cursorY = e.clientY;
+            const el = document.elementFromPoint(e.clientX, e.clientY);
+            if (el && el.closest('.archive-card')) {
+                customCursor.classList.add('hovering');
+            } else {
+                customCursor.classList.remove('hovering');
+            }
+        });
+
+        function updateCursor() {
+            cX += (cursorX - cX) * 0.15;
+            cY += (cursorY - cY) * 0.15;
+            customCursor.style.transform = `translate(${cX - 13}px, ${cY - 13}px)`;
+            requestAnimationFrame(updateCursor);
+        }
+        updateCursor();
+
+        // Click colours: green, very light pink, red — never the same twice in a row
+        const CURSOR_COLORS = ['#4F8F7C', '#FF8FB1', '#E3120B'];
+        let lastCursorColor = -1;
+        document.addEventListener('mousedown', () => {
+            let i = Math.floor(Math.random() * CURSOR_COLORS.length);
+            if (i === lastCursorColor) i = (i + 1 + Math.floor(Math.random() * (CURSOR_COLORS.length - 1))) % CURSOR_COLORS.length;
+            lastCursorColor = i;
+            customCursor.style.setProperty('--cursor-fill', CURSOR_COLORS[i]);
+            customCursor.classList.add('active');
+        });
+        document.addEventListener('mouseup', () => {
+            setTimeout(() => customCursor.classList.remove('active'), 150);
+        });
+
+        // ─── Animated favicon ─────────────────────────────────
+        // Chrome and Safari don't play animated SVG favicons, so the icon is
+        // drawn on a small canvas: three soft colour blobs (green, very light
+        // pink, red) drift on slow, out-of-step loops inside a rounded square,
+        // with the white "logo web" on top.
+        (function animateFavicon() {
+            const link = document.getElementById('favicon');
+            if (!link || !window.Path2D) return;
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return; // keep favicon.svg
+
+            const SIZE = 64;
+            const c = document.createElement('canvas');
+            c.width = c.height = SIZE;
+            const ctx = c.getContext('2d');
+            const logo = new Path2D('M54.92,0c.66.29,1.92,1.29,1.92,2.04v34.32l.36.36h33.84c.07,0,.92.71,1.05.87,2.72,3.66-4.33,5.19-6.61,6.28-21.43,10.26-37.63,28.07-44.91,50.85l-1.49,1.27h-1.44c-.66-.29-1.92-1.29-1.92-2.04v-34.68H1.52c-1.14,0-1.82-2.45-1.38-3.54.6-1.47,4.9-2.64,6.46-3.38,18.41-8.71,33.08-22.81,41.64-41.4.75-1.63,3.59-9.72,4.15-10.25.31-.29.83-.34,1.09-.71h1.44Z');
+            const blobs = [
+                // colour, loop lengths in seconds (x, y), phase
+                { color: '52, 210, 123', px: 9.0, py: 11.5, ph: 0.0 },  // green
+                { color: '255, 227, 234', px: 12.5, py: 8.0, ph: 2.1 }, // very light pink
+                { color: '227, 18, 11', px: 10.5, py: 13.5, ph: 4.2 },  // red
+            ];
+
+            function roundedSquare(r) {
+                ctx.beginPath();
+                ctx.moveTo(r, 0);
+                ctx.arcTo(SIZE, 0, SIZE, SIZE, r);
+                ctx.arcTo(SIZE, SIZE, 0, SIZE, r);
+                ctx.arcTo(0, SIZE, 0, 0, r);
+                ctx.arcTo(0, 0, SIZE, 0, r);
+                ctx.closePath();
+            }
+
+            function draw(t) {
+                ctx.clearRect(0, 0, SIZE, SIZE);
+                ctx.save();
+                roundedSquare(15);
+                ctx.clip();
+
+                ctx.fillStyle = 'rgb(227, 18, 11)';
+                ctx.fillRect(0, 0, SIZE, SIZE);
+
+                // Each blob drifts on its own sine loop and gently breathes
+                blobs.forEach((b) => {
+                    const x = SIZE / 2 + Math.sin((t / b.px) * Math.PI * 2 + b.ph) * SIZE * 0.42;
+                    const y = SIZE / 2 + Math.cos((t / b.py) * Math.PI * 2 + b.ph * 1.3) * SIZE * 0.42;
+                    const r = SIZE * (0.62 + 0.12 * Math.sin((t / (b.px + b.py)) * Math.PI * 2 + b.ph));
+                    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+                    g.addColorStop(0, `rgba(${b.color}, 1)`);
+                    g.addColorStop(0.55, `rgba(${b.color}, 0.55)`);
+                    g.addColorStop(1, `rgba(${b.color}, 0)`);
+                    ctx.fillStyle = g;
+                    ctx.fillRect(0, 0, SIZE, SIZE);
+                });
+                ctx.restore();
+
+                // White logo, centred, with a soft shadow so it reads on the pink
+                const scale = 0.3925; // 92.7 × 96 → about 36 × 38 px
+                ctx.save();
+                ctx.translate((SIZE - 92.7 * scale) / 2, (SIZE - 96 * scale) / 2);
+                ctx.scale(scale, scale);
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+                ctx.shadowBlur = 4;
+                ctx.shadowOffsetY = 1;
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fill(logo);
+                ctx.restore();
+
+                link.type = 'image/png';
+                link.href = c.toDataURL('image/png');
+            }
+
+            // About 12 frames a second: smooth in the tab, light on the browser
+            const start = performance.now();
+            draw(0);
+            setInterval(() => draw((performance.now() - start) / 1000), 1000 / 12);
+        })();
+
+        // ─── Surprise me: open a random piece of the moodboard ─
+        document.getElementById('surpriseBtn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!archiveItems.length) return;
+            if (typeof closeAddPanel === 'function') closeAddPanel();
+            let next = Math.floor(Math.random() * archiveItems.length);
+            // Never the same piece twice in a row
+            if (archiveItems.length > 1 && next === currentIndex) {
+                next = (next + 1 + Math.floor(Math.random() * (archiveItems.length - 1))) % archiveItems.length;
+            }
+            openLightbox(archiveItems[next]);
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeLightbox();
+        });
+
+        // ─── Add-link panel ───────────────────────────────────
+        const addToggle = document.getElementById('addToggle');
+        const addPanel = document.getElementById('addPanel');
+        const addForm = document.getElementById('addForm');
+        const addUrl = document.getElementById('addUrl');
+        const addMsg = document.getElementById('addMsg');
+        const ADD_HINT = addMsg.textContent;
+
+        function setAddMsg(text, isError) {
+            addMsg.textContent = text;
+            addMsg.classList.toggle('is-error', !!isError);
+        }
+
+        function openAddPanel() {
+            addPanel.classList.add('active');
+            addToggle.setAttribute('aria-expanded', 'true');
+            setAddMsg(ADD_HINT, false);
+            setTimeout(() => addUrl.focus(), 150);
+        }
+
+        function closeAddPanel() {
+            addPanel.classList.remove('active');
+            addToggle.setAttribute('aria-expanded', 'false');
+        }
+
+        addToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (addPanel.classList.contains('active')) closeAddPanel();
+            else openAddPanel();
+        });
+        addPanel.addEventListener('click', (e) => e.stopPropagation());
+        document.addEventListener('click', () => { if (addPanel.classList.contains('active')) closeAddPanel(); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAddPanel(); });
+
+        // Turns a pasted link into a grid item. Only direct files are taken:
+        // the video or image itself, never the post around it
+        function parseLink(raw) {
+            const text = raw.trim();
+            if (/^blob:/i.test(text)) {
+                return { error: 'That is a temporary browser link (blob:), not a file. Download the video and add it to the video-img folder instead.' };
+            }
+            let url;
+            try { url = new URL(text); } catch { return { error: "That doesn't look like a link." }; }
+            if (!/^https?:$/.test(url.protocol)) return { error: 'Use a link that starts with http or https.' };
+
+            const host = url.hostname.replace(/^(www|mobile|m)\./, '');
+            const ext = (url.pathname.split('.').pop() || '').toLowerCase();
+            const format = (url.searchParams.get('format') || '').toLowerCase();
+
+            if (['mp4', 'webm', 'mov', 'm4v'].includes(ext)) {
+                return { type: 'video', source: 'Video', src: url.href };
+            }
+            if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'].includes(ext) || ['jpg', 'jpeg', 'png', 'webp'].includes(format)) {
+                return { type: 'image', source: 'Image', src: url.href };
+            }
+            if (/^(x\.com|twitter\.com|instagram\.com|pinterest\.|pin\.it)/.test(host)) {
+                return { error: 'That is a link to the post. Right-click the video or image itself and copy its address.' };
+            }
+            return { error: 'Paste a direct link to a video (.mp4, .webm, .mov) or an image (.jpg, .png, .gif, .webp).' };
+        }
+
+        let panHoldUntil = 0;
+
+        addForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const raw = addUrl.value;
+            if (!raw.trim()) { setAddMsg('Paste a link first.', true); return; }
+
+            const parsed = parseLink(raw);
+            if (parsed.error) { setAddMsg(parsed.error, true); return; }
+
+            const url = raw.trim();
+            if (archiveItems.some((it) => it.added && it.url === url)) {
+                setAddMsg('That link is already on the moodboard.', true);
+                return;
+            }
+
+            const item = {
+                ...parsed,
+                added: true,
+                url,
+                title: `Web ${parsed.type}`,
+                year: String(new Date().getFullYear()),
+                category: parsed.source,
+                desc: new URL(url).hostname.replace(/^www\./, ''),
+            };
+
+            archiveItems.unshift(item);
+            saveLinks();
+            const card = createCard(item, 0);
+            card.classList.add('just-added');
+            setTimeout(() => card.classList.remove('just-added'), 2400);
+            canvas.prepend(card);
+
+            // If the file can't be loaded (blocked or not a file), take it back out
+            const media = card.querySelector('video, img');
+            media.addEventListener('error', () => {
+                removeItem(item);
+                openAddPanel();
+                addUrl.value = url;
+                setAddMsg("That file couldn't be loaded. The site may block it, or the link isn't the file itself.", true);
+            }, { once: true });
+            if (item.type === 'video') media.play().catch(() => { });
+
+            // Glide to the top-left corner, where the new card sits
+            if (scrollMode) {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            } else {
+                targetX = 0;
+                targetY = 0;
+                panHoldUntil = Date.now() + 1600;
+            }
+
+            addUrl.value = '';
+            setAddMsg(`Added from ${parsed.source}.`, false);
+        });
+
+        function removeItem(item) {
+            const i = archiveItems.indexOf(item);
+            if (i < 0) return;
+            archiveItems.splice(i, 1);
+            if (item._card) item._card.remove();
+            saveLinks();
+            closeLightbox();
+        }
+    </script>
+
+</body>
+
+</html>
