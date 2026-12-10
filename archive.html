@@ -862,17 +862,35 @@
         const enc = encodeURIComponent;
         const stem = (file) => file.replace(/\.[^.]+$/, '');
         const originalOf = (item) => item.src || basePath + enc(item.file);
-        const srcOf = (item, size) => item.src
-            || `media/${size}/${enc(stem(item.file) + (item.type === 'video' ? '.mp4' : '.jpg'))}`;
+        // H.265 copies (.hevc.mp4) are ~30–40% lighter at the same size; used
+        // where the browser plays them, with the H.264 copy as the fallback
+        const PLAYS_HEVC = (() => {
+            const v = document.createElement('video');
+            return !!v.canPlayType && v.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"') === 'probably';
+        })();
+        const h264Of = (item, size) => `media/${size}/${enc(stem(item.file))}.mp4`;
+        const srcOf = (item, size) => {
+            if (item.src) return item.src;
+            if (item.type !== 'video') return `media/${size}/${enc(stem(item.file))}.jpg`;
+            return PLAYS_HEVC ? `media/${size}/${enc(stem(item.file))}.hevc.mp4` : h264Of(item, size);
+        };
         const posterOf = (item) => (item.src || item.type !== 'video' ? '' : `media/poster/${enc(stem(item.file))}.jpg`);
 
+        // If a file fails: H.265 → H.264 copy → original in video-img/
         function fallBackToOriginal(el, item) {
             if (item.src) return;
-            el.addEventListener('error', () => {
-                const original = originalOf(item);
-                if (el.dataset.src) el.dataset.src = original;
-                el.src = original;
-            }, { once: true });
+            const onError = () => {
+                const current = el.getAttribute('src') || '';
+                const next = /\.hevc\.mp4$/.test(current)
+                    ? h264Of(item, /\/full\//.test(current) ? 'full' : 'grid')
+                    : originalOf(item);
+                if (next === current) { el.removeEventListener('error', onError); return; }
+                if (el.dataset.src) el.dataset.src = next;
+                el.src = next;
+                // Grid videos have no autoplay: restart the one on screen
+                if (el.dataset.src && visibleVideos.has(el) && !gridPaused) el.play().catch(() => { });
+            };
+            el.addEventListener('error', onError);
         }
         const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -977,9 +995,41 @@
             return window.innerWidth <= 768 || (window.matchMedia && matchMedia('(hover: none)').matches) ? 4 : 12;
         }
 
-        function loadVideo(v) {
+        // Download queue: at most 3 videos start loading at the same time, so
+        // the first ones on screen get the bandwidth and begin playing sooner.
+        // A video leaves the queue once it can play (or fails).
+        const MAX_LOADING = 3;
+        const loadQueue = [];
+        let loadingNow = 0;
+
+        function pumpQueue() {
+            while (loadingNow < MAX_LOADING && loadQueue.length) {
+                const v = loadQueue.shift();
+                if (v.getAttribute('src') || !v.dataset.src) continue;
+                loadingNow++;
+                const done = () => {
+                    v.removeEventListener('canplay', done);
+                    v.removeEventListener('error', done);
+                    v._loadDone = null;
+                    loadingNow--;
+                    pumpQueue();
+                };
+                v._loadDone = done;
+                v.addEventListener('canplay', done);
+                v.addEventListener('error', done);
+                v.src = v.dataset.src;
+                if (visibleVideos.has(v) && !gridPaused) v.play().catch(() => { });
+            }
+        }
+
+        // urgent: on screen now, so it jumps the queue
+        function loadVideo(v, urgent) {
             clearTimeout(v._unload);
-            if (!v.getAttribute('src') && v.dataset.src) v.src = v.dataset.src;
+            if (v.getAttribute('src') || !v.dataset.src) return;
+            const i = loadQueue.indexOf(v);
+            if (i >= 0) loadQueue.splice(i, 1);
+            if (urgent) loadQueue.unshift(v); else loadQueue.push(v);
+            pumpQueue();
         }
 
         function refreshPlayback() {
@@ -987,8 +1037,8 @@
             let n = 0;
             visibleVideos.forEach((v) => {
                 if (!gridPaused && n < max) {
-                    loadVideo(v);
-                    v.play().catch(() => { });
+                    loadVideo(v, true);
+                    if (v.getAttribute('src')) v.play().catch(() => { });
                     n++;
                 } else {
                     v.pause();
@@ -1007,10 +1057,15 @@
         const loadObserver = hasIO ? new IntersectionObserver((entries) => {
             entries.forEach(({ target: v, isIntersecting }) => {
                 if (isIntersecting) {
-                    loadVideo(v);
-                } else if (v.getAttribute('src')) {
+                    loadVideo(v, false);
+                } else if (!v.getAttribute('src')) {
+                    // Left before its turn came: drop it from the queue
+                    const i = loadQueue.indexOf(v);
+                    if (i >= 0) loadQueue.splice(i, 1);
+                } else {
                     clearTimeout(v._unload);
                     v._unload = setTimeout(() => {
+                        if (v._loadDone) v._loadDone(); // free its place in the queue
                         v.pause();
                         v.removeAttribute('src');
                         v.load();
@@ -1062,7 +1117,7 @@
             fallBackToOriginal(media, item);
             if (item.type === 'video') {
                 if (hasIO) { loadObserver.observe(media); playObserver.observe(media); }
-                else { loadVideo(media); media.autoplay = true; }
+                else { media.src = media.dataset.src; media.autoplay = true; }
             }
 
             // Click to open lightbox

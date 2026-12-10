@@ -7,6 +7,7 @@
 // · at most 30 fps, no audio (the moodboard plays everything muted)
 // · "fast start", so playback begins before the whole file has downloaded
 // · optional poster: the first frame as a JPEG, same size as the video
+// · CODEC=hevc in the environment encodes H.265 (hvc1) instead of H.264
 // · if the original is already H.264, fits the box and is smaller than the
 //   new file, the original is kept as it is (re-encoding would only add weight)
 
@@ -40,6 +41,7 @@ let scale = min(1.0, maxW / srcW, maxH / srcH)
 func even(_ v: Double) -> Int { max(2, Int((v / 2).rounded()) * 2) }
 let outW = even(srcW * scale), outH = even(srcH * scale)
 
+let useHEVC = ProcessInfo.processInfo.environment["CODEC"] == "hevc"
 let fps = min(30.0, Double(track.nominalFrameRate > 0 ? track.nominalFrameRate : 30))
 let bitrate = Int(min(maxBitrate, max(400_000, Double(outW * outH) * fps * bpp)))
 
@@ -68,16 +70,17 @@ try? FileManager.default.removeItem(at: outputURL)
 let writer: AVAssetWriter
 do { writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4) } catch { fail("writer: \(error)") }
 writer.shouldOptimizeForNetworkUse = true
+var compression: [String: Any] = [
+    AVVideoAverageBitRateKey: bitrate,
+    AVVideoMaxKeyFrameIntervalKey: Int(fps * 2),
+    AVVideoAllowFrameReorderingKey: true,
+]
+compression[AVVideoProfileLevelKey] = useHEVC ? "HEVC_Main_AutoLevel" : AVVideoProfileLevelH264HighAutoLevel
 let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-    AVVideoCodecKey: AVVideoCodecType.h264,
+    AVVideoCodecKey: useHEVC ? AVVideoCodecType.hevc : AVVideoCodecType.h264,
     AVVideoWidthKey: outW,
     AVVideoHeightKey: outH,
-    AVVideoCompressionPropertiesKey: [
-        AVVideoAverageBitRateKey: bitrate,
-        AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
-        AVVideoMaxKeyFrameIntervalKey: Int(fps * 2),
-        AVVideoAllowFrameReorderingKey: true,
-    ],
+    AVVideoCompressionPropertiesKey: compression,
 ])
 input.expectsMediaDataInRealTime = false
 guard writer.canAdd(input) else { fail("writer can't add input") }
@@ -142,7 +145,7 @@ func fileSize(_ url: URL) -> Int {
 }
 let isH264 = (track.formatDescriptions as! [CMFormatDescription]).first
     .map { CMFormatDescriptionGetMediaSubType($0) == kCMVideoCodecType_H264 } ?? false
-if scale >= 1.0, isH264, fileSize(inputURL) < fileSize(outputURL) {
+if !useHEVC, scale >= 1.0, isH264, fileSize(inputURL) < fileSize(outputURL) {
     try? FileManager.default.removeItem(at: outputURL)
     do { try FileManager.default.copyItem(at: inputURL, to: outputURL) } catch { fail("copy: \(error)") }
     print("\(outW)x\(outH) original kept (already lighter)")

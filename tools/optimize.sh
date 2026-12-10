@@ -8,6 +8,9 @@
 #   media/grid/<name>     small version shown in the grid
 #   media/full/<name>     sharper version shown when a piece is opened
 #   media/poster/<name>.jpg   first frame of each video, shown while it loads
+#   media/grid|full/<name>.hevc.mp4   same size in H.265: about 40% lighter,
+#       used by browsers that play it (iPhone, Safari, most Chrome); if it
+#       comes out no lighter, the H.264 file is used in its place
 #
 # Uses only tools that come with macOS (Swift and sips): nothing to install.
 
@@ -46,6 +49,23 @@ for src in "$SRC"/*.{mp4,mov,m4v,webm,jpg,jpeg,png,webp}; do
                 # Opened view: fits 1920 × 1440, at most 4 Mbps
                 "$BIN" "$src" "media/full/$out" 1920 1440 0.07 4000000
             fi
+            # H.265 copies at the same sizes, at about 60% of the bitrate
+            for size in grid full; do
+                hevc="media/$size/${base}.hevc.mp4"
+                if needs "$src" "$hevc"; then
+                    printf '  %s hevc: ' "$size"
+                    if [ "$size" = grid ]; then
+                        CODEC=hevc "$BIN" "$src" "$hevc" 720 960 0.03 700000
+                    else
+                        CODEC=hevc "$BIN" "$src" "$hevc" 1920 1440 0.042 2500000
+                    fi
+                    h264="media/$size/$out"
+                    if [ "$(stat -f%z "$hevc")" -ge "$(stat -f%z "$h264")" ]; then
+                        cp "$h264" "$hevc"
+                        echo "    (no lighter: using the H.264 file)"
+                    fi
+                fi
+            done
             ;;
         *)
             out="${base}.jpg"
