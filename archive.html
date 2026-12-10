@@ -699,6 +699,13 @@
             display: none;
         }
 
+        /* A full-screen blur is expensive on phones: a solid backdrop instead */
+        html.scroll-mode .archive-lightbox-backdrop {
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+            background: rgba(20, 20, 18, 0.95);
+        }
+
         @media (max-width: 1024px) {
             html.scroll-mode .archive-canvas {
                 column-count: 3;
@@ -847,7 +854,26 @@
 
         const basePath = 'video-img/';
         // Paths are encoded so file names with spaces or symbols still load
-        const srcOf = (item) => item.src || basePath + encodeURIComponent(item.file);
+        // Light copies made by tools/optimize.sh live in media/:
+        //   grid/ small version for the cards · full/ sharper one when opened
+        //   poster/ first frame of each video, shown while it loads
+        // If a copy is missing (a new file not optimised yet) the original
+        // in video-img/ is used instead.
+        const enc = encodeURIComponent;
+        const stem = (file) => file.replace(/\.[^.]+$/, '');
+        const originalOf = (item) => item.src || basePath + enc(item.file);
+        const srcOf = (item, size) => item.src
+            || `media/${size}/${enc(stem(item.file) + (item.type === 'video' ? '.mp4' : '.jpg'))}`;
+        const posterOf = (item) => (item.src || item.type !== 'video' ? '' : `media/poster/${enc(stem(item.file))}.jpg`);
+
+        function fallBackToOriginal(el, item) {
+            if (item.src) return;
+            el.addEventListener('error', () => {
+                const original = originalOf(item);
+                if (el.dataset.src) el.dataset.src = original;
+                el.src = original;
+            }, { once: true });
+        }
         const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
         // ─── Links added from the "+" panel (kept in this browser) ─────
@@ -872,13 +898,16 @@
 
         function openLightbox(item) {
             currentIndex = archiveItems.indexOf(item);
-            const src = esc(srcOf(item));
+            const src = esc(srcOf(item, 'full'));
             // Media
             if (item.type === 'video') {
-                lightboxMedia.innerHTML = `<video src="${src}" autoplay loop muted playsinline></video>`;
+                const poster = posterOf(item);
+                lightboxMedia.innerHTML = `<video src="${src}"${poster ? ` poster="${esc(poster)}"` : ''} autoplay loop muted playsinline preload="auto"></video>`;
             } else {
-                lightboxMedia.innerHTML = `<img src="${src}" alt="${esc(item.title)}">`;
+                lightboxMedia.innerHTML = `<img src="${src}" alt="${esc(item.title)}" decoding="async">`;
             }
+            fallBackToOriginal(lightboxMedia.firstElementChild, item);
+            pauseGrid(true);
             sizeLightbox(item);
 
             // Pasted links get two icons: open the original, remove from the board
@@ -914,6 +943,7 @@
         function closeLightbox() {
             lightbox.classList.remove('active');
             panningPaused = false;
+            pauseGrid(false);
             // Stop video playback after transition
             setTimeout(() => { lightboxMedia.innerHTML = ''; }, 500);
         }
@@ -935,15 +965,70 @@
             if (e.key === 'ArrowLeft') stepLightbox(-1);
         });
 
-        // ─── Pause videos that are off-screen ────────────────
-        const videoObserver = 'IntersectionObserver' in window
-            ? new IntersectionObserver((entries) => {
-                entries.forEach((entry) => {
-                    if (entry.isIntersecting) entry.target.play().catch(() => { });
-                    else entry.target.pause();
-                });
-            }, { threshold: 0.1 })
-            : null;
+        // ─── Video loading: only what is on screen ───────────
+        // A card's video downloads only when it comes near the screen, plays
+        // only while it is visible, and is unloaded a few seconds after it
+        // leaves (its poster stays), so phones never decode the whole board.
+        // Phones play at most 4 at once, larger screens 12.
+        const visibleVideos = new Set();
+        let gridPaused = false;
+
+        function maxPlaying() {
+            return window.innerWidth <= 768 || (window.matchMedia && matchMedia('(hover: none)').matches) ? 4 : 12;
+        }
+
+        function loadVideo(v) {
+            clearTimeout(v._unload);
+            if (!v.getAttribute('src') && v.dataset.src) v.src = v.dataset.src;
+        }
+
+        function refreshPlayback() {
+            const max = maxPlaying();
+            let n = 0;
+            visibleVideos.forEach((v) => {
+                if (!gridPaused && n < max) {
+                    loadVideo(v);
+                    v.play().catch(() => { });
+                    n++;
+                } else {
+                    v.pause();
+                }
+            });
+        }
+
+        function pauseGrid(paused) {
+            gridPaused = paused;
+            refreshPlayback();
+        }
+
+        const hasIO = 'IntersectionObserver' in window;
+
+        // Near the screen: fetch. Far away for a while: unload, keep the poster
+        const loadObserver = hasIO ? new IntersectionObserver((entries) => {
+            entries.forEach(({ target: v, isIntersecting }) => {
+                if (isIntersecting) {
+                    loadVideo(v);
+                } else if (v.getAttribute('src')) {
+                    clearTimeout(v._unload);
+                    v._unload = setTimeout(() => {
+                        v.pause();
+                        v.removeAttribute('src');
+                        v.load();
+                    }, maxPlaying() === 4 ? 2000 : 8000);
+                }
+            });
+        }, { rootMargin: '400px' }) : null;
+
+        // On screen: play (within the limit). Off screen: pause
+        const playObserver = hasIO ? new IntersectionObserver((entries) => {
+            entries.forEach(({ target: v, isIntersecting }) => {
+                if (isIntersecting) visibleVideos.add(v);
+                else { visibleVideos.delete(v); v.pause(); }
+            });
+            refreshPlayback();
+        }, { threshold: 0.15 }) : null;
+
+        window.addEventListener('resize', refreshPlayback);
 
         // ─── Build Cards ──────────────────────────────────────
         function createCard(item, delay) {
@@ -952,11 +1037,13 @@
             card.style.animationDelay = `${delay}s`;
             card.style.position = 'relative';
 
-            const src = esc(srcOf(item));
+            const src = esc(srcOf(item, 'grid'));
             if (item.type === 'video') {
-                card.innerHTML = `<video src="${src}" autoplay loop muted playsinline preload="metadata"></video>`;
+                // No src yet: the loader adds it when the card comes near the screen
+                const poster = posterOf(item);
+                card.innerHTML = `<video data-src="${src}"${poster ? ` poster="${esc(poster)}"` : ''} muted loop playsinline preload="none"></video>`;
             } else {
-                card.innerHTML = `<img src="${src}" alt="${esc(item.title)}" loading="lazy">`;
+                card.innerHTML = `<img src="${src}" alt="${esc(item.title)}" loading="lazy" decoding="async">`;
             }
             if (item.added) card.insertAdjacentHTML('beforeend', `<span class="card-source">${esc(item.source)}</span>`);
 
@@ -972,7 +1059,11 @@
                 };
                 media.addEventListener(item.type === 'video' ? 'loadedmetadata' : 'load', onSize, { once: true });
             }
-            if (item.type === 'video' && videoObserver) videoObserver.observe(media);
+            fallBackToOriginal(media, item);
+            if (item.type === 'video') {
+                if (hasIO) { loadObserver.observe(media); playObserver.observe(media); }
+                else { loadVideo(media); media.autoplay = true; }
+            }
 
             // Click to open lightbox
             card.addEventListener('click', (e) => {
