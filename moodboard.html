@@ -4,9 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Archive — Fer´s 2026</title>
+    <title>Nudge — Launch moodboard</title>
     <meta name="description"
-        content="A visual archive of personal explorations in illustration, 3D, motion and experimental design.">
+        content="Nudge — Launch moodboard: the videos and images that set the visual direction for the Nudge launch.">
     <link rel="icon" type="image/svg+xml" href="favicon.svg" id="favicon">
     <script src="../assets/js/theme.js"></script>
     <link rel="stylesheet" href="styles.css">
@@ -742,6 +742,58 @@
                 column-count: 1;
             }
         }
+
+        /* ─── Page title (top left) ────────────────────────────── */
+        .page-title {
+            position: fixed;
+            top: calc(24px + env(safe-area-inset-top));
+            left: calc(24px + env(safe-area-inset-left));
+            z-index: 60;
+            margin: 0;
+            pointer-events: none;
+            font: 400 15px/1.2 Helvetica, 'Helvetica Neue', Arial, sans-serif;
+            letter-spacing: -0.01em;
+            color: var(--ink);
+            /* A dark pill so it stays readable over light pictures */
+            padding: 9px 15px;
+            border-radius: 100px;
+            background: rgba(20, 20, 18, .62);
+            -webkit-backdrop-filter: blur(14px);
+            backdrop-filter: blur(14px);
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35), 0 4px 18px rgba(0, 0, 0, .25);
+        }
+
+        .page-title strong {
+            font-weight: 700;
+        }
+
+        .page-title span {
+            opacity: .6;
+        }
+
+        /* On phones the title sits above the grid and scrolls with it */
+        html.scroll-mode .page-title {
+            position: relative;
+            top: auto;
+            left: auto;
+            padding: calc(20px + env(safe-area-inset-top)) 20px 0;
+            border-radius: 0;
+            background: none;
+            -webkit-backdrop-filter: none;
+            backdrop-filter: none;
+            box-shadow: none;
+        }
+
+        html.scroll-mode .archive-canvas {
+            padding-top: 16px !important;
+        }
+
+        @media (max-width: 680px) {
+            html.scroll-mode .page-title {
+                padding-left: 12px;
+                padding-right: 12px;
+            }
+        }
     </style>
 </head>
 
@@ -753,6 +805,9 @@
             <circle class="cursor-circle" cx="13" cy="13" r="9" />
         </svg>
     </div>
+
+    <!-- ═══════════════════════ PAGE TITLE ═══════════════════════ -->
+    <h1 class="page-title"><strong>Nudge</strong> <span>— Launch moodboard</span></h1>
 
     <!-- ═══════════════════════ NAVBAR ═══════════════════════ -->
     <nav class="navbar archive-nav" id="navbar">
